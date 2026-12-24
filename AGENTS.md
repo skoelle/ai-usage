@@ -14,6 +14,7 @@ balances and usage quotas. Intended as a central API endpoint for other clients
   - `service.py` – background poller and in-memory snapshot
   - `main.py` – FastAPI factory (`/`, `/api/usage`, `/api/health`)
   - `static/index.html` – dashboard (no external dependencies)
+  - `static/favicon.{svg,ico}`, `static/apple-touch-icon.png` – favicon assets
 - `clients/tk/ai-usage-tk.py` – standalone stdlib-only Tk client (Python 3.9+,
   copied manually to display hosts; no secrets, only `GET /api/usage`)
 - `tests/` – pytest suite with mocked HTTP transports and client tests

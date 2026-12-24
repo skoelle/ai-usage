@@ -75,6 +75,19 @@ def test_api_usage_and_index(tmp_path):
         index = client.get("/")
         assert index.status_code == 200
         assert "AI Usage" in index.text
+        assert 'rel="icon"' in index.text
+        assert "/favicon.svg" in index.text
+        assert "/apple-touch-icon.png" in index.text
+
+        for path, media_type in (
+            ("/favicon.svg", "image/svg+xml"),
+            ("/favicon.ico", "image/x-icon"),
+            ("/apple-touch-icon.png", "image/png"),
+        ):
+            response = client.get(path)
+            assert response.status_code == 200
+            assert response.headers["content-type"].startswith(media_type)
+            assert response.content
 
 
 def test_provider_error_is_reported(tmp_path):

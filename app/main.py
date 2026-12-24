@@ -31,6 +31,18 @@ def create_app(settings: Settings | None = None, service: UsageService | None = 
     def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 
+    @app.get("/favicon.svg", include_in_schema=False)
+    def favicon_svg() -> FileResponse:
+        return FileResponse(STATIC_DIR / "favicon.svg", media_type="image/svg+xml")
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon_ico() -> FileResponse:
+        return FileResponse(STATIC_DIR / "favicon.ico", media_type="image/x-icon")
+
+    @app.get("/apple-touch-icon.png", include_in_schema=False)
+    def apple_touch_icon() -> FileResponse:
+        return FileResponse(STATIC_DIR / "apple-touch-icon.png", media_type="image/png")
+
     @app.get("/api/usage")
     def usage() -> dict:
         return usage_service.snapshot()

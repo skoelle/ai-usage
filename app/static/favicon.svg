@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="AI Usage">
+  <!-- Copyright (c) 2026 Stefan Koelle (https://stefankoelle.de) -->
+  <!-- Licensed under the MIT License. See LICENSE file in the project root for details. -->
+  <rect x="3" y="3" width="58" height="58" rx="14" fill="#111418" stroke="#2a2f36" stroke-width="3"/>
+  <rect x="17" y="36" width="8" height="14" rx="2" fill="#3fb950"/>
+  <rect x="28" y="27" width="8" height="23" rx="2" fill="#e3a008"/>
+  <rect x="39" y="17" width="8" height="33" rx="2" fill="#e5534b"/>
+</svg>

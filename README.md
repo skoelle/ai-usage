@@ -17,7 +17,8 @@ set. Unconfigured providers are reported with `status: "not_configured"`.
 
 - Polls all configured providers in the background (default every 5 minutes)
 - Serves a single JSON snapshot at `GET /api/usage` (usable as a central API)
-- Serves a small dark-themed dashboard at `GET /`
+- Serves a small dark-themed dashboard at `GET /` with SVG/ICO/apple-touch
+  favicon assets
 - Keeps the last successful values on upstream errors and reports the error
 - Refreshes the TokenHarbor session cookies from `Set-Cookie` response headers
 - State lives in `DATA_DIR`: OpenRouter monthly baseline (`or_baseline.json`)
