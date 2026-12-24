@@ -143,6 +143,26 @@ be writable by that user. Place `th.cookies` there (mode `600`, owned by
 `10001:10001`); OpenRouter's monthly baseline (`or_baseline.json`) is also
 stored there when the `/keys` endpoint does not provide per-key monthly usage.
 
+## Tk desktop client
+
+`clients/tk/ai-usage-tk.py` is a standalone Tkinter dashboard for Python 3.9+
+with no third-party dependencies. It contains no provider credentials and only
+reads `GET /api/usage`; provider keys and cookie jars stay on the server.
+
+Copy the single file wherever needed (e.g. a Raspberry Pi smart display with
+`python3-tk` installed) and point it at the service:
+
+```bash
+mkdir -p ~/.config/ai-usage
+echo '{"api_url": "http://ai-usage.local:8091"}' > ~/.config/ai-usage/tk.json
+python3 ai-usage-tk.py
+```
+
+The API URL is resolved in this order: `--api-url`, `AI_USAGE_API_URL`, the
+`api_url` field in `~/.config/ai-usage/tk.json`, then
+`http://127.0.0.1:8091`. The client refreshes every 30 seconds, keeps the last
+values on network errors, and closes with `q`.
+
 ## License
 
 MIT License – Copyright (c) 2026 Stefan Koelle (https://stefankoelle.de).

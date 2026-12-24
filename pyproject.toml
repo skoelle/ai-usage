@@ -32,6 +32,10 @@ select = [
   "RUF",
 ]
 
+[tool.ruff.lint.per-file-ignores]
+"clients/tk/ai-usage-tk.py" = ["UP017"]
+"tests/test_tk_client.py" = ["UP017"]
+
 [tool.setuptools.packages.find]
 include = ["app*"]
 
