@@ -5,6 +5,7 @@
 import json
 import os
 from datetime import UTC, datetime
+from http.cookies import SimpleCookie
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,8 @@ USER_AGENT = "ai-usage/1.0 (curl-compatible)"
 MERGE_BASE = "https://api-gateway.merge.dev"
 OPENROUTER_BASE = "https://openrouter.ai/api/v1"
 OPENCODE_USAGE_URL = "https://opencode.ai/zen/go/v1/usage"
+TOKENHARBOR_URL = "https://tokenharbor.ai/api/me/free-tier"
+TOKENHARBOR_UA = "Mozilla/5.0"
 
 
 class ProviderError(Exception):
@@ -126,3 +129,62 @@ def fetch_opencode(client: httpx.Client, key: str) -> dict[str, Any]:
         "weekly": _normalize_quota(usage.get("weekly")),
         "monthly": _normalize_quota(usage.get("monthly")),
     }
+
+
+def _cookie_jar(line: str) -> dict[str, str]:
+    jar: dict[str, str] = {}
+    for part in line.split("; "):
+        if "=" in part:
+            key, value = part.split("=", 1)
+            jar[key.strip()] = value.strip()
+    return jar
+
+
+def fetch_tokenharbor(client: httpx.Client, cookie_file: Path) -> dict[str, Any]:
+    try:
+        lines = cookie_file.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        raise ProviderError(f"cannot read cookie file: {exc}") from exc
+    if not lines or not lines[0].strip():
+        raise ProviderError("cookie file is empty")
+    user_agent = lines[1].strip() if len(lines) > 1 and lines[1].strip() else TOKENHARBOR_UA
+    jar = _cookie_jar(lines[0])
+    if not jar:
+        raise ProviderError("cookie file contains no cookies")
+    try:
+        response = client.get(
+            TOKENHARBOR_URL,
+            headers={
+                "Cookie": "; ".join(f"{key}={value}" for key, value in jar.items()),
+                "User-Agent": user_agent,
+                "Accept": "*/*",
+                "Referer": "https://tokenharbor.ai/dashboard",
+            },
+        )
+        response.raise_for_status()
+        raw = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise ProviderError(f"{type(exc).__name__}: {exc}") from exc
+    try:
+        result = {
+            "pass_pct": raw["plan_used_pct"],
+            "free_pct": raw["used_pct"],
+            "resets_at": raw["reset_at"],
+        }
+    except (KeyError, TypeError) as exc:
+        raise ProviderError("unexpected TokenHarbor response") from exc
+    for header in response.headers.get_list("set-cookie"):
+        cookie = SimpleCookie()
+        try:
+            cookie.load(header)
+        except Exception:
+            continue
+        for key, morsel in cookie.items():
+            jar[key] = morsel.value
+    lines[0] = "; ".join(f"{key}={value}" for key, value in jar.items())
+    cookie_file.parent.mkdir(parents=True, exist_ok=True)
+    tmp = cookie_file.with_name(cookie_file.name + ".tmp")
+    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, cookie_file)
+    return result

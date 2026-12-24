@@ -7,7 +7,13 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app.providers import ProviderError, fetch_merge, fetch_opencode, fetch_openrouter
+from app.providers import (
+    ProviderError,
+    fetch_merge,
+    fetch_opencode,
+    fetch_openrouter,
+    fetch_tokenharbor,
+)
 
 
 def make_client(handler) -> httpx.Client:
@@ -115,3 +121,69 @@ def test_fetch_merge_raises_provider_error_on_http_failure():
 
     with make_client(handler) as client, pytest.raises(ProviderError):
         fetch_merge(client, "test-key")
+
+
+def test_fetch_tokenharbor_sends_cookies_and_refreshes_jar(tmp_path):
+    cookie_file = tmp_path / "th.cookies"
+    cookie_file.write_text("session=old; theme=dark\nTestAgent/1.0\n", encoding="utf-8")
+    cookie_file.chmod(0o600)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == "https://tokenharbor.ai/api/me/free-tier"
+        assert request.headers["cookie"] == "session=old; theme=dark"
+        assert request.headers["user-agent"] == "TestAgent/1.0"
+        assert request.headers["referer"] == "https://tokenharbor.ai/dashboard"
+        return httpx.Response(
+            200,
+            json={"plan_used_pct": 25, "used_pct": 70.5, "reset_at": "2026-01-01T00:00:00Z"},
+            headers=[
+                ("set-cookie", "session=new; Path=/; HttpOnly"),
+                ("set-cookie", "extra=2; Path=/"),
+            ],
+        )
+
+    with make_client(handler) as client:
+        result = fetch_tokenharbor(client, cookie_file)
+
+    assert result == {
+        "pass_pct": 25,
+        "free_pct": 70.5,
+        "resets_at": "2026-01-01T00:00:00Z",
+    }
+    lines = cookie_file.read_text(encoding="utf-8").splitlines()
+    assert lines == ["session=new; theme=dark; extra=2", "TestAgent/1.0"]
+    assert cookie_file.stat().st_mode & 0o777 == 0o600
+
+
+def test_fetch_tokenharbor_uses_default_user_agent_and_single_line(tmp_path):
+    cookie_file = tmp_path / "th.cookies"
+    cookie_file.write_text("session=abc\n", encoding="utf-8")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["user-agent"] == "Mozilla/5.0"
+        return httpx.Response(200, json={"plan_used_pct": 1, "used_pct": 2, "reset_at": "X"})
+
+    with make_client(handler) as client:
+        result = fetch_tokenharbor(client, cookie_file)
+
+    assert result["pass_pct"] == 1
+    assert cookie_file.read_text(encoding="utf-8") == "session=abc\n"
+
+
+def test_fetch_tokenharbor_error_leaves_cookie_file_untouched(tmp_path):
+    cookie_file = tmp_path / "th.cookies"
+    original = "session=old\nTestAgent/1.0\n"
+    cookie_file.write_text(original, encoding="utf-8")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"error": "unauthorized"})
+
+    with make_client(handler) as client, pytest.raises(ProviderError):
+        fetch_tokenharbor(client, cookie_file)
+
+    assert cookie_file.read_text(encoding="utf-8") == original
+
+
+def test_fetch_tokenharbor_missing_file(tmp_path):
+    with make_client(lambda _request: httpx.Response(200)) as client, pytest.raises(ProviderError):
+        fetch_tokenharbor(client, tmp_path / "missing.cookies")

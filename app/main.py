@@ -24,7 +24,7 @@ def create_app(settings: Settings | None = None, service: UsageService | None = 
         yield
         usage_service.stop()
 
-    app = FastAPI(title="AI Usage", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="AI Usage", version="0.2.0", lifespan=lifespan)
     app.state.usage_service = usage_service
 
     @app.get("/", include_in_schema=False)

@@ -12,9 +12,15 @@ from typing import Any
 import httpx
 
 from .config import Settings
-from .providers import ProviderError, fetch_merge, fetch_opencode, fetch_openrouter
+from .providers import (
+    ProviderError,
+    fetch_merge,
+    fetch_opencode,
+    fetch_openrouter,
+    fetch_tokenharbor,
+)
 
-PROVIDERS = ("merge", "openrouter", "opencode")
+PROVIDERS = ("merge", "openrouter", "opencode", "tokenharbor")
 
 
 def _now() -> str:
@@ -40,6 +46,14 @@ class UsageService:
         }
 
     def _configured(self, name: str) -> bool:
+        if name == "tokenharbor":
+            path = self.settings.tokenharbor_cookie_path()
+            try:
+                return path.is_file() and bool(
+                    path.read_text(encoding="utf-8").splitlines()[0].strip()
+                )
+            except (OSError, IndexError):
+                return False
         keys = {
             "merge": self.settings.merge_key,
             "openrouter": self.settings.openrouter_key,
@@ -65,6 +79,8 @@ class UsageService:
             return fetch_openrouter(client, self.settings.openrouter_key, baseline)
         if name == "opencode":
             return fetch_opencode(client, self.settings.opencode_key)
+        if name == "tokenharbor":
+            return fetch_tokenharbor(client, self.settings.tokenharbor_cookie_path())
         raise ProviderError(f"unknown provider {name}")
 
     def refresh(self) -> None:

@@ -8,9 +8,10 @@ Currently supported providers:
 - **Merge Gateway** – credits balance and monthly usage
 - **OpenRouter** – credits balance and monthly usage
 - **OpenCode Go** – rolling (5h), weekly and monthly quota bars
+- **TokenHarbor** – Agent Pass and Free model usage bars (cookie session jar)
 
-A provider is enabled as soon as its API key is set in the environment.
-Unconfigured providers are reported with `status: "not_configured"`.
+A provider is enabled as soon as its API key (or TokenHarbor cookie jar) is
+set. Unconfigured providers are reported with `status: "not_configured"`.
 
 ## Features
 
@@ -18,7 +19,9 @@ Unconfigured providers are reported with `status: "not_configured"`.
 - Serves a single JSON snapshot at `GET /api/usage` (usable as a central API)
 - Serves a small dark-themed dashboard at `GET /`
 - Keeps the last successful values on upstream errors and reports the error
-- Stateless apart from an optional OpenRouter monthly baseline file in `DATA_DIR`
+- Refreshes the TokenHarbor session cookies from `Set-Cookie` response headers
+- State lives in `DATA_DIR`: OpenRouter monthly baseline (`or_baseline.json`)
+  and TokenHarbor cookie jar (`th.cookies`)
 
 ## Configuration
 
@@ -32,8 +35,10 @@ All settings are environment variables (see [`.env.example`](.env.example)):
 | `POLL_INTERVAL_SECONDS` | `300` | Background poll interval |
 | `REQUEST_TIMEOUT_SECONDS` | `10` | Upstream HTTP timeout |
 | `DATA_DIR` | `/app/data` | Persistent state directory |
+| `TOKENHARBOR_COOKIE_FILE` | `$DATA_DIR/th.cookies` | TokenHarbor session cookie jar |
 
-Credentials are never committed; `.env` and `data/` are git-ignored.
+Credentials and cookie jars are never committed; `.env` and `data/` are
+git-ignored.
 
 ## API
 
@@ -71,6 +76,16 @@ Credentials are never committed; `.env` and `data/` are git-ignored.
       "rolling": {"percent": 13, "status": "ok", "resets_at": "..."},
       "weekly": {"percent": 80, "status": "warning", "resets_at": "..."},
       "monthly": {"percent": 100, "status": "exhausted", "resets_at": "..."}
+    },
+    "tokenharbor": {
+      "configured": true,
+      "status": "ok",
+      "error": null,
+      "checked_at": "2026-12-24T20:00:00+00:00",
+      "updated_at": "2026-12-24T20:00:00+00:00",
+      "pass_pct": 25,
+      "free_pct": 70.5,
+      "resets_at": "2026-01-01T00:00:00Z"
     }
   }
 }
@@ -79,6 +94,12 @@ Credentials are never committed; `.env` and `data/` are git-ignored.
 `status` is one of `pending`, `ok`, `error` or `not_configured`. On upstream
 errors the previous values remain in the snapshot with `status: "error"` and an
 `error` message.
+
+The TokenHarbor cookie jar (`th.cookies`) holds the session cookie in the first
+line; an optional second line overrides the User-Agent. Updated `Set-Cookie`
+values are written back atomically (mode `600`) only after a successful JSON
+response. The file is written by this service, so do not run another client
+against the same session in parallel.
 
 `GET /api/health` returns `{"status": "ok", "service": "ai-usage"}` for
 container health checks.
@@ -118,9 +139,9 @@ The image is published to `ghcr.io/skoelle/ai-usage:latest` (linux/amd64) by
 GitHub Actions on every push to `main` and weekly.
 
 The container runs as UID/GID `10001`. The bind-mounted `./data` directory must
-be writable by that user. OpenRouter's monthly baseline
-(`or_baseline.json`) is stored there when the `/keys` endpoint does not provide
-per-key monthly usage.
+be writable by that user. Place `th.cookies` there (mode `600`, owned by
+`10001:10001`); OpenRouter's monthly baseline (`or_baseline.json`) is also
+stored there when the `/keys` endpoint does not provide per-key monthly usage.
 
 ## License
 

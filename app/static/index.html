@@ -131,7 +131,8 @@ function quotaBlock(label, quota) {
   const pct = Math.max(0, Math.min(100, Number(quota?.percent) || 0));
   const wrap = el("div", "quota");
   const row = el("div", "quota-row");
-  row.appendChild(el("span", "name", `${label} ${pct}% (${quota?.status || "?"})`));
+  const status = quota?.status ? ` (${quota.status})` : "";
+  row.appendChild(el("span", "name", `${label} ${pct}%${status}`));
   row.appendChild(el("span", "meta", `reset in ${countdown(quota?.resets_at)}`));
   wrap.appendChild(row);
   const bar = el("div", "bar" + (pct >= 100 ? " err" : pct >= 80 ? " warn" : ""));
@@ -158,6 +159,20 @@ function opencodeCard(provider) {
   return card;
 }
 
+function tokenharborCard(provider) {
+  const card = el("section", "card");
+  card.appendChild(el("h2", "", "Token Harbor"));
+  const status = providerStatus(provider);
+  if (status) {
+    card.appendChild(status);
+    return card;
+  }
+  card.appendChild(quotaBlock("Agent Pass", { percent: provider.pass_pct, resets_at: provider.resets_at }));
+  card.appendChild(quotaBlock("Free model", { percent: provider.free_pct, resets_at: provider.resets_at }));
+  if (provider.checked_at) card.appendChild(el("div", "quota-sub", `checked ${provider.checked_at}`));
+  return card;
+}
+
 function render(snapshot) {
   lastSnapshot = snapshot;
   const providers = snapshot.providers || {};
@@ -166,6 +181,7 @@ function render(snapshot) {
     moneyCard("Merge Gateway", providers.merge, "balance_usd"),
     moneyCard("OpenRouter", providers.openrouter, "balance"),
     opencodeCard(providers.opencode || {}),
+    tokenharborCard(providers.tokenharbor || {}),
   );
   document.getElementById("updated").textContent = snapshot.updated_at
     ? `updated ${snapshot.updated_at}`

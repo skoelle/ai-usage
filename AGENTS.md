@@ -10,7 +10,7 @@ balances and usage quotas. Intended as a central API endpoint for other clients
 
 - `app/` – Python 3.12 application
   - `config.py` – ENV-based settings
-  - `providers.py` – upstream fetchers (Merge, OpenRouter, OpenCode Go)
+  - `providers.py` – upstream fetchers (Merge, OpenRouter, OpenCode Go, TokenHarbor)
   - `service.py` – background poller and in-memory snapshot
   - `main.py` – FastAPI factory (`/`, `/api/usage`, `/api/health`)
   - `static/index.html` – dashboard (no external dependencies)
@@ -28,8 +28,8 @@ balances and usage quotas. Intended as a central API endpoint for other clients
 
 ## Conventions
 
-- Never commit credentials or state; `.env`, `data/` and `docker-compose.yml`
-  are git-ignored.
+- Never commit credentials or state; `.env`, `data/` (incl. `th.cookies` and
+  `or_baseline.json`) and `docker-compose.yml` are git-ignored.
 - No Co-Authored-By lines in commits.
 - No code comments unless requested.
 - Python formatted with Ruff (line-length 100, double quotes).

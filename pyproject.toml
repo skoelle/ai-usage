@@ -1,6 +1,6 @@
 [project]
 name = "ai-usage"
-version = "0.1.0"
+version = "0.2.0"
 description = "Small self-hosted API and web dashboard for AI provider balances and usage quotas"
 requires-python = ">=3.12"
 dependencies = [

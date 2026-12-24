@@ -21,16 +21,25 @@ def _handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(200, json={"data": {"total_credits": 20, "total_usage": 6.5}})
         if path == "/api/v1/keys":
             return httpx.Response(200, json={"data": [{"usage_monthly": 2.0}]})
+    if request.url.host == "tokenharbor.ai" and path == "/api/me/free-tier":
+        return httpx.Response(
+            200,
+            json={"plan_used_pct": 10, "used_pct": 20, "reset_at": "2026-01-01T00:00:00Z"},
+            headers=[("set-cookie", "session=new; Path=/")],
+        )
     return httpx.Response(404)
 
 
 def test_api_usage_and_index(tmp_path):
+    cookie_file = tmp_path / "th.cookies"
+    cookie_file.write_text("session=old\n", encoding="utf-8")
     settings = Settings(
         merge_key="merge-key",
         openrouter_key="openrouter-key",
         opencode_key="",
         poll_interval_seconds=3600,
         data_dir=tmp_path,
+        tokenharbor_cookie_file=cookie_file,
     )
     service = UsageService(
         settings,
@@ -57,6 +66,10 @@ def test_api_usage_and_index(tmp_path):
         assert body["providers"]["openrouter"]["balance"] == 13.5
         assert body["providers"]["openrouter"]["usage_monthly"] == 2.0
         assert body["providers"]["opencode"]["status"] == "not_configured"
+        assert body["providers"]["tokenharbor"]["status"] == "ok"
+        assert body["providers"]["tokenharbor"]["pass_pct"] == 10
+        assert body["providers"]["tokenharbor"]["free_pct"] == 20
+        assert cookie_file.read_text(encoding="utf-8") == "session=new\n"
 
         assert client.get("/api/health").json() == {"status": "ok", "service": "ai-usage"}
         index = client.get("/")
@@ -83,3 +96,4 @@ def test_provider_error_is_reported(tmp_path):
     assert "HTTPStatusError" in merge["error"]
     assert merge["updated_at"] is None
     assert snapshot["providers"]["openrouter"]["status"] == "not_configured"
+    assert snapshot["providers"]["tokenharbor"]["status"] == "not_configured"
