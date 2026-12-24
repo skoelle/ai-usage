@@ -1,0 +1,21 @@
+# Example only. Copy to docker-compose.yml and create a local .env.
+#
+# The container runs as UID/GID 10001. Create the data directory with matching
+# ownership before the first start:
+#   mkdir -p data && sudo chown 10001:10001 data
+services:
+  ai-usage:
+    image: ghcr.io/skoelle/ai-usage:latest
+    container_name: ai-usage
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      TZ: Europe/Berlin
+      DATA_DIR: /app/data
+    ports:
+      - "8091:8091"
+    volumes:
+      - ./data:/app/data
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"

@@ -1,0 +1,190 @@
+<!-- Copyright (c) 2026 Stefan Koelle (https://stefankoelle.de) -->
+<!-- Licensed under the MIT License. See LICENSE file in the project root for details. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Usage</title>
+<style>
+  :root {
+    --bg: #111418; --panel: #171b21; --fg: #e8e8e8; --dim: #8a8f98;
+    --track: #2a2f36; --ok: #3fb950; --warn: #e3a008; --err: #e5534b;
+    --mono: "DejaVu Sans Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: "DejaVu Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font-family: var(--sans); padding: 20px;
+  }
+  header {
+    display: flex; align-items: baseline; gap: 12px;
+    max-width: 960px; margin: 0 auto 16px;
+  }
+  h1 { font-size: 18px; font-weight: 600; margin: 0; }
+  #updated { color: var(--dim); font-family: var(--mono); font-size: 12px; }
+  main {
+    max-width: 960px; margin: 0 auto; display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px;
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--track);
+    border-radius: 8px; padding: 16px;
+  }
+  .card h2 {
+    margin: 0 0 12px; font-size: 12px; font-weight: 500;
+    color: var(--dim); text-transform: uppercase; letter-spacing: 0.06em;
+  }
+  .money { font-family: var(--mono); font-size: 30px; font-weight: 600; }
+  .money.error { color: var(--err); font-size: 18px; }
+  .sub { color: var(--dim); font-family: var(--mono); font-size: 12px; margin-top: 4px; white-space: pre-line; }
+  .status { color: var(--dim); font-size: 13px; }
+  .status.error { color: var(--err); }
+  .quota { margin-top: 12px; }
+  .quota:first-of-type { margin-top: 0; }
+  .quota-row {
+    display: flex; justify-content: space-between; gap: 8px;
+    font-family: var(--mono); font-size: 12px; margin-bottom: 4px;
+  }
+  .quota-row .name { color: var(--fg); }
+  .quota-row .meta { color: var(--dim); }
+  .bar { height: 12px; background: var(--track); border-radius: 2px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; width: 0%; background: var(--ok); transition: width 0.3s; }
+  .bar.warn > span { background: var(--warn); }
+  .bar.err > span { background: var(--err); }
+  .quota-sub { color: var(--dim); font-family: var(--mono); font-size: 11px; margin-top: 3px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI Usage</h1>
+  <span id="updated">loading...</span>
+</header>
+<main id="app"></main>
+<script>
+const REFRESH_MS = 60_000;
+const LOCAL_REFRESH_MS = 30_000;
+let lastSnapshot = null;
+
+function money(value) {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return "-";
+  return "$" + Number(value).toFixed(2);
+}
+
+function parseDate(value) {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function countdown(value) {
+  const d = parseDate(value);
+  if (!d) return "?";
+  const seconds = Math.floor((d.getTime() - Date.now()) / 1000);
+  if (seconds <= 0) return "expired";
+  const days = Math.floor(seconds / 86400);
+  const rest = seconds % 86400;
+  const hours = Math.floor(rest / 3600);
+  const minutes = Math.floor((rest % 3600) / 60);
+  return days ? `${days}d ${hours}h` : `${hours}h ${minutes}m`;
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function providerStatus(provider) {
+  if (!provider) return el("div", "status", "unavailable");
+  if (provider.status === "not_configured") return el("div", "status", "not configured");
+  if (provider.status === "pending") return el("div", "status", "loading...");
+  if (provider.status === "error") {
+    const node = el("div", "status error", `error: ${provider.error || "unknown"}`);
+    if (provider.updated_at) node.textContent += ` (last ok ${provider.updated_at})`;
+    return node;
+  }
+  return null;
+}
+
+function moneyCard(title, provider, balanceKey) {
+  const card = el("section", "card");
+  card.appendChild(el("h2", "", title));
+  const status = providerStatus(provider);
+  if (status) {
+    card.appendChild(status);
+    return card;
+  }
+  card.appendChild(el("div", "money", money(provider[balanceKey])));
+  const used = provider.usage_monthly;
+  card.appendChild(el(
+    "div", "sub",
+    used === null || used === undefined ? "monthly usage -" : `${money(used)} used\nthis month`
+  ));
+  if (provider.checked_at) card.appendChild(el("div", "quota-sub", `checked ${provider.checked_at}`));
+  return card;
+}
+
+function quotaBlock(label, quota) {
+  const pct = Math.max(0, Math.min(100, Number(quota?.percent) || 0));
+  const wrap = el("div", "quota");
+  const row = el("div", "quota-row");
+  row.appendChild(el("span", "name", `${label} ${pct}% (${quota?.status || "?"})`));
+  row.appendChild(el("span", "meta", `reset in ${countdown(quota?.resets_at)}`));
+  wrap.appendChild(row);
+  const bar = el("div", "bar" + (pct >= 100 ? " err" : pct >= 80 ? " warn" : ""));
+  const fill = el("span");
+  fill.style.width = `${pct}%`;
+  bar.appendChild(fill);
+  wrap.appendChild(bar);
+  wrap.appendChild(el("div", "quota-sub", quota?.resets_at ? `reset at ${quota.resets_at}` : ""));
+  return wrap;
+}
+
+function opencodeCard(provider) {
+  const card = el("section", "card");
+  card.appendChild(el("h2", "", "OpenCode Go"));
+  const status = providerStatus(provider);
+  if (status) {
+    card.appendChild(status);
+    return card;
+  }
+  card.appendChild(quotaBlock("5h", provider.rolling));
+  card.appendChild(quotaBlock("weekly", provider.weekly));
+  card.appendChild(quotaBlock("monthly", provider.monthly));
+  if (provider.checked_at) card.appendChild(el("div", "quota-sub", `checked ${provider.checked_at}`));
+  return card;
+}
+
+function render(snapshot) {
+  lastSnapshot = snapshot;
+  const providers = snapshot.providers || {};
+  const app = document.getElementById("app");
+  app.replaceChildren(
+    moneyCard("Merge Gateway", providers.merge, "balance_usd"),
+    moneyCard("OpenRouter", providers.openrouter, "balance"),
+    opencodeCard(providers.opencode || {}),
+  );
+  document.getElementById("updated").textContent = snapshot.updated_at
+    ? `updated ${snapshot.updated_at}`
+    : "waiting for first poll";
+}
+
+async function load() {
+  try {
+    const response = await fetch("/api/usage", { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    render(await response.json());
+  } catch (err) {
+    document.getElementById("updated").textContent = `fetch failed: ${err.message}`;
+  }
+}
+
+load();
+setInterval(load, REFRESH_MS);
+setInterval(() => { if (lastSnapshot) render(lastSnapshot); }, LOCAL_REFRESH_MS);
+</script>
+</body>
+</html>
